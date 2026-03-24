@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Research Network Map</title>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      background: #f7f7f5;
+      color: #1f2937;
+    }
+    .app {
+      display: grid;
+      grid-template-columns: 1.7fr 0.9fr;
+      height: 100vh;
+      gap: 16px;
+      padding: 16px;
+    }
+    .panel, .sidebar {
+      background: white;
+      border: 1px solid #e5e7eb;
+      border-radius: 20px;
+      overflow: hidden;
+    }
+    .topbar {
+      padding: 16px 18px;
+      border-bottom: 1px solid #e5e7eb;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .title {
+      font-size: 24px;
+      font-weight: 700;
+    }
+    .subtitle {
+      font-size: 14px;
+      color: #6b7280;
+      line-height: 1.6;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    input, select {
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid #d1d5db;
+      font-size: 14px;
+      background: white;
+    }
+    input { min-width: 220px; }
+    #graph {
+      width: 100%;
+      height: calc(100vh - 140px);
+      background: white;
+      cursor: grab;
+    }
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+    }
+    .sidebar-inner {
+      padding: 18px;
+      overflow: auto;
+    }
+    .meta {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: #9ca3af;
+      margin-bottom: 8px;
+    }
+    .node-title {
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.35;
+      margin-bottom: 12px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      margin: 4px 6px 0 0;
+      border: 1px solid #d1d5db;
+      background: #fff;
+    }
+    .theme-badge {
+      background: #111827;
+      color: white;
+      border: none;
+    }
+    .section {
+      margin-top: 22px;
+    }
+    .section p {
+      line-height: 1.7;
+      font-size: 14px;
+      color: #374151;
+      margin: 0;
+    }
+    .open-link {
+      display: inline-block;
+      margin-top: 14px;
+      padding: 10px 14px;
+      background: #111827;
+      color: white;
+      text-decoration: none;
+      border-radius: 12px;
+      font-size: 14px;
+    }
+    .hint {
+      margin-top: 12px;
+      font-size: 12px;
+      color: #6b7280;
+      line-height: 1.6;
+    }
+    .connected-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .connected-btn {
+      border: 1px solid #d1d5db;
+      background: white;
+      border-radius: 999px;
+      padding: 8px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .legend {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: #6b7280;
+    }
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="panel">
+      <div class="topbar">
+        <div class="title">Research Network Map</div>
+        <div class="subtitle">
+          Single click a node to view details. Double click a node to open its source link directly.
+        </div>
+        <div class="controls">
+          <input id="search" type="text" placeholder="Search title, keyword, or summary..." />
+          <select id="typeFilter">
+            <option value="all">All types</option>
+            <option value="literature">Literature</option>
+            <option value="practice">Practice</option>
+            <option value="theme">Themes</option>
+          </select>
+          <select id="themeFilter">
+            <option value="all">All themes</option>
+          </select>
+        </div>
+        <div class="legend">
+          <span><i class="dot" style="background:#111827"></i> Core</span>
+          <span><i class="dot" style="background:#e5e7eb; border:1px solid #9ca3af"></i> Theme</span>
+          <span><i class="dot" style="background:#fef3c7; border:1px solid #f59e0b"></i> Literature</span>
+          <span><i class="dot" style="background:#dbeafe; border:1px solid #2563eb"></i> Practice</span>
+        </div>
+      </div>
+      <svg id="graph"></svg>
+    </div>
+
+    <div class="sidebar">
+      <div class="sidebar-inner" id="details"></div>
+    </div>
+  </div>
+
+  <script>
+    const nodes = [
+      { id:"core", label:"Temporary Urban Living\n& Material Restarting", type:"core", theme:"Core", keywords:["mobility","temporary living","household goods","restarting"], summary:"Central research problem: why temporary urban living repeatedly requires rebuilding domestic life from zero.", detail:"This node sits at the centre of the map. All literature and practice sources connect back to this question through mobility, homemaking, housing, access, circularity, and local infrastructure.", x:0, y:0 },
+
+      { id:"t1", label:"Mobility &\nTemporariness", type:"theme", theme:"Mobility", keywords:["mobility","temporariness"], summary:"Theories and references explaining why mobile lives are increasingly normalised.", x:-300, y:-250 },
+      { id:"t2", label:"Homemaking &\nDomestic Continuity", type:"theme", theme:"Homemaking", keywords:["homing","belonging"], summary:"Sources on making home, domestic attachment, and temporary belonging.", x:0, y:-300 },
+      { id:"t3", label:"Housing &\nRental Systems", type:"theme", theme:"Housing", keywords:["tenancy","precarity"], summary:"Sources on renting, tenancy structures, furnished living, and housing inequality.", x:300, y:-250 },
+      { id:"t4", label:"Access &\nConsumption", type:"theme", theme:"Access", keywords:["ownership","access"], summary:"Sources on access-based consumption, sharing models, renting, and platform use.", x:-300, y:250 },
+      { id:"t5", label:"Circularity &\nMaterial Turnover", type:"theme", theme:"Circularity", keywords:["reuse","waste","turnover"], summary:"Sources on circular economy, household turnover, waste, and recirculation.", x:0, y:320 },
+      { id:"t6", label:"Infrastructure &\nLocal Systems", type:"theme", theme:"Infrastructure", keywords:["infrastructure","local systems"], summary:"Sources on governance, neighbourhood support systems, and enabling infrastructure.", x:300, y:250 },
+
+      { id:"l1", label:"Mobilities\nParadigm", type:"literature", theme:"Mobility", keywords:["John Urry","Mimi Sheller","new mobilities paradigm"], summary:"Mobility reshapes social organisation; infrastructure supports movement more than material continuity.", detail:"What: foundational mobility theory by John Urry and Mimi Sheller. So what: helps explain why mobility is normalised while domestic continuity is not. Now what: frames the structural mismatch between mobile lives and settlement-based systems.", link:"https://mobilistiek.nl/assets/new-mobilities-paradigm-sheller-urry.pdf?utm_source.com", x:-650, y:-420 },
+      { id:"l2", label:"Liquid\nModernity", type:"literature", theme:"Mobility", keywords:["Bauman","temporariness","instability"], summary:"Permanent stability is replaced by flexibility, uncertainty, and temporary forms of living.", detail:"What: Zygmunt Bauman's theory of liquid modernity. So what: gives a cultural explanation for temporary arrangements and unstable settlement. Now what: helps frame repeated material restarting as part of a wider social condition.", link:"https://books.google.at/books?id=xZ0RAAAAQBAJ&lpg=PT4&ots=qASpHQXFZa&dq=Bauman%20Liquid%20Modernity&lr&pg=PT5#v=onepage&q=Bauman%20Liquid%20Modernity&f=false", x:-520, y:-250 },
+      { id:"l3", label:"New Mobilities\n& Social Theory", type:"literature", theme:"Mobility", keywords:["social theory","mobility","flows"], summary:"Expands mobilities thinking within social theory and broader patterns of movement.", detail:"What: social-theoretical discussion of the new mobilities paradigm. So what: deepens the conceptual grounding of mobility as a social condition. Now what: supports the theoretical cluster around movement, temporariness, and urban life.", link:"https://www.researchgate.net/publication/348281520_The_New_Mobilities_Paradigm_and_Social_Theory", x:-720, y:-250 },
+      { id:"l4", label:"Transnational\nUrbanism", type:"literature", theme:"Mobility", keywords:["Saskia Sassen","global cities","transnational mobility"], summary:"Cities are structured for capital and population mobility, but not for everyday domestic continuity.", detail:"What: urban theory around transnational urbanism and global-city mobility. So what: situates the topic at city scale. Now what: supports the argument that urban systems rely on mobility but do not support continuous everyday living.", link:"https://journals.sagepub.com/doi/10.1068/a37268", x:-840, y:-110 },
+
+      { id:"l5", label:"Practices of\nHoming", type:"literature", theme:"Homemaking", keywords:["temporary living","homemaking","belonging"], summary:"Explains how people create a sense of home under temporary living conditions.", detail:"What: study of homemaking under temporary living arrangements. So what: shows why people still buy, arrange, and keep domestic objects under unstable conditions. Now what: supports the emotional and social dimension of domestic continuity.", link:"https://doi.org/10.1080/14036096.2024.2436349", x:-120, y:-520 },
+      { id:"l6", label:"Ownership and\nRent Stigma", type:"literature", theme:"Homemaking", keywords:["renting","ownership","social norms"], summary:"Renting can carry cultural stigma, showing access models are not automatically accepted.", detail:"What: behavioural policy study on ownership and rent stigma. So what: adds a psychological and symbolic layer to access-based systems. Now what: helps explain barriers to adoption beyond logistics and cost.", link:"https://doi.org/10.1017/bpp.2020.58", x:120, y:-520 },
+
+      { id:"l7", label:"Private Rented\nSector Studies", type:"literature", theme:"Housing", keywords:["private rented sector","precarity","tenure transformation"], summary:"Short-term tenancy cycles and insecure renting structure unstable domestic life.", detail:"What: research on tenure transformation and private rented sector precarity in the UK. So what: frames repeated material restarting as a housing-system issue. Now what: strengthens the structural argument in the problem framing.", link:"https://eprints.whiterose.ac.uk/id/eprint/92285/1/DRbi3august2015.pdf?utm_.com", x:650, y:-420 },
+      { id:"l8", label:"Housing &\nMaterial Turnover", type:"literature", theme:"Housing", keywords:["residential material flow","turnover","embodied carbon"], summary:"Furniture replacement frequency and household turnover have environmental impact.", detail:"What: literature on residential material flow and furniture lifecycle in housing. So what: provides measurable ecological evidence for the issue. Now what: links housing precarity to waste and embodied carbon.", link:"https://pmc.ncbi.nlm.nih.gov/articles/PMC12015272/", x:840, y:-250 },
+      { id:"l9", label:"Platform\nUrbanism", type:"literature", theme:"Housing", keywords:["Airbnb","platform economy","temporary urban infrastructure"], summary:"Housing becomes a flexible commodity, increasing turnover due to short-term rental models.", detail:"What: platform urbanism and Airbnb-related housing analysis. So what: shows how platform logics reshape urban housing use. Now what: helps connect temporary living to broader transformations in urban infrastructure.", link:"https://arxiv.org/abs/1903.11205?utm_.com", x:720, y:-90 },
+      { id:"l10", label:"Furnished\nTenancy Guide", type:"literature", theme:"Housing", keywords:["furnished tenancy","domestic provision","tenancy sustainability"], summary:"Argues that furniture should be treated as part of housing provision.", detail:"What: guide from End Furniture Poverty. So what: turns furniture from a consumer issue into a housing systems issue. Now what: directly supports the idea that starting a tenancy should not require rebuilding life from zero.", link:"https://endfurniturepoverty.org/wp-content/uploads/2022/11/Furnished-Tenancy-Guide-by-End-Furniture-Poverty.pdf", x:540, y:-210 },
+      { id:"l11", label:"Furnishing Homes,\nFurnishing Lives", type:"literature", theme:"Housing", keywords:["furniture poverty","social housing","wellbeing"], summary:"Furniture affects dignity, wellbeing, and tenancy sustainment.", detail:"What: report on furniture poverty and tenancy sustainment. So what: broadens the topic from waste reduction to social wellbeing and justice. Now what: supports the argument that domestic material access is tied to housing stability.", link:"https://endfurniturepoverty.org/wp-content/uploads/2022/11/Furnishing-Homes-Furnishing-Lives_report.pdf", x:420, y:-520 },
+      { id:"l12", label:"Housing Challenges\nfor Renters", type:"literature", theme:"Housing", keywords:["low-income renters","housing precarity","insecurity"], summary:"Repeated material restarting is tied to insecure housing structures and short tenancy cycles.", detail:"What: evidence review on low-income and vulnerable renters in the private rented sector. So what: situates the problem within housing insecurity rather than individual choice. Now what: supports the challenge framing and links to furnished tenancy literature.", link:"https://housingevidence.ac.uk/wp-content/uploads/2024/02/Housing_challenges_faced_by_lowincome_renters_evidence_review_Sept_2022-1.pdf", x:900, y:-420 },
+
+      { id:"l13", label:"Access-Based\nConsumption", type:"literature", theme:"Access", keywords:["Bardhi","Eckhardt","ownership vs access"], summary:"People shift from ownership to access, but physical goods still require material presence.", detail:"What: foundational theory defining access-based consumption. So what: provides the key conceptual base for renting, borrowing, and subscription models. Now what: bridges theory and practice cases like Fernish, Hygglo, and Library of Things.", link:"https://academic.oup.com/jcr/article/39/4/881/1798309?login=false", x:-660, y:80 },
+      { id:"l14", label:"Product-Service\nSystems", type:"literature", theme:"Access", keywords:["PSS","service model","sustainable systems"], summary:"Service-based models reduce ownership but are rarely applied to domestic mobility.", detail:"What: literature on sustainable product-service systems. So what: helps frame furniture-as-a-service and subscription access. Now what: supports the shift from product ownership to managed services.", link:"https://onlinelibrary.wiley.com/doi/10.1002/bse.414", x:-860, y:220 },
+      { id:"l15", label:"Defining the Sharing\nEconomy", type:"literature", theme:"Access", keywords:["sharing economy","access","resource efficiency"], summary:"Clarifies distinctions between sharing, renting, and platform-mediated access.", detail:"What: sustainability literature defining the sharing economy. So what: sharpens the conceptual framework around sharing and access. Now what: useful for distinguishing community borrowing from commercial rental models.", link:"https://doi.org/10.3390/su11030567", x:-520, y:340 },
+      { id:"l16", label:"Sharing Economy\nSustainability Review", type:"literature", theme:"Access", keywords:["sustainability review","collaborative consumption"], summary:"A critical review showing that sharing is not always automatically sustainable.", detail:"What: review of sharing economy and sustainability. So what: helps avoid overly simple claims about access-based systems. Now what: supports a more critical reading of platform and rental models.", link:"https://doi.org/10.1016/j.jclepro.2023.140065", x:-740, y:380 },
+      { id:"l17", label:"Drivers & Barriers\nto Participation", type:"literature", theme:"Access", keywords:["drivers","barriers","trust"], summary:"Convenience, trust, and social acceptance matter as much as sustainability.", detail:"What: study of participation in sharing systems. So what: explains why people do or do not adopt access-based services. Now what: useful for thinking about adoption barriers in any future transition model.", link:"https://doi.org/10.1016/j.resconrec.2023.107121", x:-900, y:120 },
+
+      { id:"l18", label:"Circular Economy\nPolicy Highlights", type:"literature", theme:"Circularity", keywords:["OECD","circular economy","waste management"], summary:"Circular economy policy often focuses on waste management, not transition-phase domestic waste.", detail:"What: OECD policy highlights on integrating circular economy. So what: shows mainstream circularity discourse often misses temporary living transitions. Now what: helps identify a gap in current circular policy.", link:"https://www.oecd.org/environment/waste/Policy-Highlights-Integrating-Circular-Economy.pdf", x:-120, y:540 },
+
+      { id:"l19", label:"Infrastructure for\nMakers & Sharers", type:"literature", theme:"Infrastructure", keywords:["infrastructure","citizens","local systems"], summary:"Shifts discussion from individual behaviour to enabling infrastructures.", detail:"What: literature on providing infrastructure for citizens to be makers and sharers. So what: closely supports a systems-level transition model. Now what: useful for framing the role of local authorities and enabling systems.", link:"https://doi.org/10.1080/14649357.2017.1321776", x:520, y:100 },
+      { id:"l20", label:"Circular Economy in\nCities & Regions", type:"literature", theme:"Infrastructure", keywords:["cities","regions","governance"], summary:"Moves circular economy thinking to city and regional scale.", detail:"What: OECD report on the circular economy in cities and regions. So what: supports the idea that mobility-related waste should be addressed through urban systems and policy. Now what: provides macro-level framing for the proposal.", link:"https://www.oecd.org/en/publications/the-circular-economy-in-cities-and-regions_10ac6ae4-en.html", x:740, y:300 },
+      { id:"l21", label:"Circular Economy\nin Glasgow", type:"literature", theme:"Infrastructure", keywords:["Glasgow","urban policy","city case"], summary:"A concrete UK city example of circular economy implementation.", detail:"What: OECD city case study on Glasgow. So what: grounds the project in real local governance practice. Now what: useful for connecting abstract infrastructure ideas to city-level policy conditions.", link:"https://www.oecd.org/content/dam/oecd/en/publications/reports/2021/11/the-circular-economy-in-glasgow-united-kingdom_fe739891/7717a310-en.pdf", x:900, y:160 },
+
+      { id:"p1", label:"Fernish", type:"practice", theme:"Access", keywords:["furniture rental","temporary access","service"], summary:"A furniture rental service for flexible, non-permanent domestic setups.", detail:"What: furniture rental with rent, rent-to-own, and buy options. So what: shows furniture can operate as temporary access rather than lifelong ownership. Now what: useful precedent, though still a market solution rather than public transition infrastructure.", link:"https://fernish.com/", x:-1220, y:10 },
+      { id:"p2", label:"IKEA Buyback\n& Resell", type:"practice", theme:"Circularity", keywords:["buyback","resell","recirculation"], summary:"Furniture can re-enter circulation rather than becoming waste at the end of use.", detail:"What: take-back and resale system for used IKEA furniture. So what: directly relevant to move-out moments and household turnover. Now what: useful for end-of-use recirculation, though it does not cover the full transition cycle.", link:"https://www.ikea.com/gb/en/circular/buy-back/", x:-340, y:700 },
+      { id:"p3", label:"NORNORM", type:"practice", theme:"Access", keywords:["subscription","furniture as a service","circular reuse"], summary:"Subscription-based furniture access without outright ownership.", detail:"What: office furniture subscription combining design, installation, support, and circular reuse. So what: reframes furniture as a managed service system. Now what: helps ask how this model could adapt from offices to temporary domestic life.", link:"https://nornorm.com/en-gb", x:-1030, y:210 },
+      { id:"p4", label:"Library of\nThings", type:"practice", theme:"Infrastructure", keywords:["borrowing","household items","community"], summary:"An alternative to ownership for low-frequency household items.", detail:"What: local borrowing service for useful household tools and items. So what: challenges the assumption that every household must own every tool or appliance. Now what: supports the idea of neighbourhood-based transition nodes.", link:"https://www.libraryofthings.co.uk/", x:1160, y:240 },
+      { id:"p5", label:"Hygglo", type:"practice", theme:"Access", keywords:["peer-to-peer","rental platform","local access"], summary:"Urban access to household items through local rental networks rather than new consumption.", detail:"What: peer-to-peer rental platform for local item borrowing. So what: shows temporary access can be mediated through neighbourhood trust networks. Now what: useful for distributed access systems, though less reliable for essential move-in needs.", link:"https://hygglo.com/uk", x:-1180, y:120 },
+      { id:"p6", label:"HURR", type:"practice", theme:"Access", keywords:["fashion rental","resale","aspirational access"], summary:"Shows access-based consumption becoming normal and aspirational in adjacent sectors.", detail:"What: fashion rental and resale platform. So what: demonstrates that subscription and rental logics can become socially desirable. Now what: useful for asking why similar shifts have not happened more fully in household infrastructure.", link:"https://www.hurrcollective.com/", x:-1220, y:300 },
+      { id:"p7", label:"By Rotation", type:"practice", theme:"Access", keywords:["peer-to-peer","fashion rental","community-led"], summary:"Community-based temporary access to goods through platform-led peer networks.", detail:"What: peer-to-peer fashion rental platform. So what: demonstrates community-led alternatives to retail ownership. Now what: useful for thinking about how digital platforms support circulation, with clear logistics differences from bulky household goods.", link:"https://byrotation.com/", x:-1000, y:420 },
+      { id:"p8", label:"OLIO", type:"practice", theme:"Infrastructure", keywords:["local redistribution","surplus","neighbourhood"], summary:"Supports neighbourhood-level circulation of unwanted food and household items.", detail:"What: local sharing platform for free food and spare items. So what: frames waste as a failure of circulation rather than an inevitable outcome. Now what: suggests transition systems could combine social connection with material redistribution.", link:"https://olioapp.com/en/", x:1020, y:430 },
+      { id:"p9", label:"Too Good\nTo Go", type:"practice", theme:"Infrastructure", keywords:["surplus redistribution","platform","city scale"], summary:"Digital redistribution can match temporary need with surplus quickly at city scale.", detail:"What: platform for rescuing unsold food. So what: a strong example of city-scale digital redistribution. Now what: useful analogy for household goods matching, though furniture is slower and harder to circulate than food.", link:"https://www.toogoodtogo.com/en-gb", x:1220, y:520 },
+      { id:"p10", label:"Reuse\nNetwork", type:"practice", theme:"Infrastructure", keywords:["reuse infrastructure","charity network","household goods"], summary:"A large-scale existing system for recirculating household goods and furniture.", detail:"What: umbrella organisation supporting reuse charities. So what: proves large-scale household reuse infrastructure already exists. Now what: useful precedent, though current systems focus more on poverty relief than repeated urban mobility.", link:"https://reuse-network.org.uk/", x:980, y:90 },
+      { id:"p11", label:"Heston in\nthe Loop", type:"practice", theme:"Infrastructure", keywords:["circular neighbourhood","repair","sharing"], summary:"A neighbourhood-scale circular economy demonstrator combining sharing, repair, and redistribution.", detail:"What: circular neighbourhood pilot led by ReLondon and Hounslow Council. So what: one of the strongest precedents because it treats circularity as a local system. Now what: useful for imagining transition support embedded in local areas.", link:"https://relondon.gov.uk/resources/report-heston-in-the-loop-case-study", x:1170, y:340 },
+      { id:"p12", label:"CSM Swap\nShop", type:"practice", theme:"Infrastructure", keywords:["university","material exchange","student mobility"], summary:"Institutionalised exchange and redistribution of surplus materials within a transient student community.", detail:"What: university-based material exchange hub. So what: shows how redistribution can be institutionalised and linked to temporary populations. Now what: suggests universities as experimental sites for transition infrastructure.", link:"https://www.arts.ac.uk/colleges/central-saint-martins/student-life-at-csm/facilities/swap-shop", x:1320, y:140 },
+      { id:"p13", label:"Make a House\na Home", type:"practice", theme:"Housing", keywords:["campaign","housing initiative","furniture poverty"], summary:"Frames furniture as part of housing infrastructure rather than an optional add-on.", detail:"What: campaign for furnishing more social homes. So what: shifts discussion from private choice to structural provision. Now what: supports the policy dimension of domestic material access.", link:"https://endfurniturepoverty.org/make-a-house-a-home/", x:1120, y:-420 },
+      { id:"p14", label:"Knowsley Council\nFurnished Tenancies", type:"practice", theme:"Housing", keywords:["local government","tenancy support","furnished living"], summary:"Local authorities can provide furniture and white goods as part of tenancy support.", detail:"What: furnished tenancy scheme for vulnerable tenants. So what: proves furniture provision can already be treated as tenancy support. Now what: useful precedent, though framed as welfare support rather than a wider transition system.", link:"https://www.knowsley.gov.uk/housing/housing-support/furnished-tenancies-scheme", x:980, y:-160 },
+      { id:"p15", label:"One Vision\nHousing", type:"practice", theme:"Housing", keywords:["housing association","furniture packages","move-in"], summary:"Access to furniture can be embedded into the start of a tenancy.", detail:"What: furniture packages and white goods for new tenants. So what: addresses the move-in moment directly. Now what: strengthens the focus on relocation transitions and the design category of settling in.", link:"https://ovh.org.uk/support/furniture-packages/", x:1220, y:-250 },
+      { id:"p16", label:"SPACE10:\nCircle", type:"practice", theme:"Access", keywords:["speculative design","furniture as a service","circular service"], summary:"A speculative design project reimagining furniture as a circular service model.", detail:"What: SPACE10 project imagining furnishing through a system rather than ownership. So what: conceptually very close to the proposal. Now what: bridges existing rental systems and a more designed future infrastructure.", link:"https://space10.com/projects/circle", x:-900, y:520 },
+      { id:"p17", label:"SPACE10: Urban\nVillage Project", type:"practice", theme:"Housing", keywords:["future housing","shared living","urban futures"], summary:"Explores shared and flexible future housing models.", detail:"What: speculative future housing project. So what: shifts attention from isolated homes to shared living systems. Now what: helps position the project within wider futures of urban living.", link:"https://space10.com/projects/urban-village", x:760, y:-560 },
+      { id:"p18", label:"SPACE10:\nMade Again", type:"practice", theme:"Circularity", keywords:["local making","remaking","urban circular systems"], summary:"Moves beyond individual consumption toward city-scale material infrastructures.", detail:"What: circular city design research on local making and remaking. So what: treats circularity as a local urban capability. Now what: supports the idea that transition waste should be addressed at city or neighbourhood scale.", link:"https://space10.com/projects/made-again", x:260, y:700 },
+      { id:"p19", label:"Waste Age", type:"practice", theme:"Circularity", keywords:["exhibition","waste","design discourse"], summary:"Broadens the discourse around waste, lifecycle thinking, and design responsibility.", detail:"What: Design Museum exhibition about waste and design. So what: positions waste as a design and cultural problem, not only a technical one. Now what: useful for setting the tone of problem framing.", link:"https://designmuseum.org/exhibitions/waste-age-what-can-design-do", x:120, y:760 },
+      { id:"p20", label:"Nomadland", type:"practice", theme:"Mobility", keywords:["film","precarity","mobile life"], summary:"A cultural framing case for temporariness, unstable settlement, and life without permanent domestic continuity.", detail:"What: film following Fern living on the road after economic collapse. So what: makes temporariness and non-settled life emotionally visible. Now what: supports the social and experiential dimension of the topic.", link:"https://www.searchlightpictures.com/nomadland", x:-1120, y:-120 }
+    ];
+
+    const links = [
+      { source:"core", target:"t1", relation:"theme" },
+      { source:"core", target:"t2", relation:"theme" },
+      { source:"core", target:"t3", relation:"theme" },
+      { source:"core", target:"t4", relation:"theme" },
+      { source:"core", target:"t5", relation:"theme" },
+      { source:"core", target:"t6", relation:"theme" },
+
+      { source:"t1", target:"l1", relation:"contains" },
+      { source:"t1", target:"l2", relation:"contains" },
+      { source:"t1", target:"l3", relation:"contains" },
+      { source:"t1", target:"l4", relation:"contains" },
+      { source:"t1", target:"p20", relation:"contains" },
+
+      { source:"t2", target:"l5", relation:"contains" },
+      { source:"t2", target:"l6", relation:"contains" },
+
+      { source:"t3", target:"l7", relation:"contains" },
+      { source:"t3", target:"l8", relation:"contains" },
+      { source:"t3", target:"l9", relation:"contains" },
+      { source:"t3", target:"l10", relation:"contains" },
+      { source:"t3", target:"l11", relation:"contains" },
+      { source:"t3", target:"l12", relation:"contains" },
+      { source:"t3", target:"p13", relation:"contains" },
+      { source:"t3", target:"p14", relation:"contains" },
+      { source:"t3", target:"p15", relation:"contains" },
+      { source:"t3", target:"p17", relation:"contains" },
+
+      { source:"t4", target:"l13", relation:"contains" },
+      { source:"t4", target:"l14", relation:"contains" },
+      { source:"t4", target:"l15", relation:"contains" },
+      { source:"t4", target:"l16", relation:"contains" },
+      { source:"t4", target:"l17", relation:"contains" },
+      { source:"t4", target:"p1", relation:"contains" },
+      { source:"t4", target:"p3", relation:"contains" },
+      { source:"t4", target:"p5", relation:"contains" },
+      { source:"t4", target:"p6", relation:"contains" },
+      { source:"t4", target:"p7", relation:"contains" },
+      { source:"t4", target:"p16", relation:"contains" },
+
+      { source:"t5", target:"l18", relation:"contains" },
+      { source:"t5", target:"p2", relation:"contains" },
+      { source:"t5", target:"p18", relation:"contains" },
+      { source:"t5", target:"p19", relation:"contains" },
+
+      { source:"t6", target:"l19", relation:"contains" },
+      { source:"t6", target:"l20", relation:"contains" },
+      { source:"t6", target:"l21", relation:"contains" },
+      { source:"t6", target:"p4", relation:"contains" },
+      { source:"t6", target:"p8", relation:"contains" },
+      { source:"t6", target:"p9", relation:"contains" },
+      { source:"t6", target:"p10", relation:"contains" },
+      { source:"t6", target:"p11", relation:"contains" },
+      { source:"t6", target:"p12", relation:"contains" },
+
+      { source:"l1", target:"l4", relation:"context" },
+      { source:"l1", target:"l7", relation:"context" },
+      { source:"l2", target:"p20", relation:"supports" },
+      { source:"l4", target:"p20", relation:"context" },
+      { source:"l5", target:"p15", relation:"supports" },
+      { source:"l5", target:"p14", relation:"supports" },
+      { source:"l6", target:"l17", relation:"tension" },
+      { source:"l6", target:"p6", relation:"supports" },
+      { source:"l6", target:"p7", relation:"supports" },
+      { source:"l7", target:"l12", relation:"context" },
+      { source:"l7", target:"l10", relation:"context" },
+      { source:"l8", target:"p2", relation:"supports" },
+      { source:"l8", target:"p18", relation:"supports" },
+      { source:"l9", target:"p19", relation:"context" },
+      { source:"l10", target:"p14", relation:"supports" },
+      { source:"l10", target:"p15", relation:"supports" },
+      { source:"l11", target:"p13", relation:"supports" },
+      { source:"l12", target:"p14", relation:"supports" },
+      { source:"l13", target:"p1", relation:"supports" },
+      { source:"l13", target:"p3", relation:"supports" },
+      { source:"l13", target:"p5", relation:"supports" },
+      { source:"l13", target:"p16", relation:"supports" },
+      { source:"l14", target:"p3", relation:"supports" },
+      { source:"l15", target:"p4", relation:"supports" },
+      { source:"l15", target:"p5", relation:"supports" },
+      { source:"l16", target:"p6", relation:"tension" },
+      { source:"l16", target:"p9", relation:"tension" },
+      { source:"l17", target:"p5", relation:"supports" },
+      { source:"l17", target:"p4", relation:"supports" },
+      { source:"l18", target:"p2", relation:"context" },
+      { source:"l18", target:"p19", relation:"context" },
+      { source:"l19", target:"p4", relation:"supports" },
+      { source:"l19", target:"p10", relation:"supports" },
+      { source:"l19", target:"p11", relation:"supports" },
+      { source:"l20", target:"p11", relation:"supports" },
+      { source:"l20", target:"p18", relation:"supports" },
+      { source:"l21", target:"p11", relation:"context" },
+      { source:"l21", target:"p18", relation:"context" },
+      { source:"p4", target:"p10", relation:"context" },
+      { source:"p8", target:"p9", relation:"context" },
+      { source:"p10", target:"p11", relation:"context" },
+      { source:"p13", target:"p14", relation:"context" },
+      { source:"p14", target:"p15", relation:"context" }
+    ];
+
+    const relationStyles = {
+      theme:   { color:"#9ca3af", dash:"0" },
+      contains:{ color:"#cbd5e1", dash:"2,3" },
+      supports:{ color:"#2563eb", dash:"0" },
+      context: { color:"#64748b", dash:"5,4" },
+      tension: { color:"#f59e0b", dash:"4,4" }
+    };
+
+    const nodeStyles = {
+      core:       { fill:"#111827", stroke:"#111827", text:"#ffffff", r:42 },
+      theme:      { fill:"#e5e7eb", stroke:"#9ca3af", text:"#111827", r:34 },
+      literature: { fill:"#fef3c7", stroke:"#f59e0b", text:"#111827", r:24 },
+      practice:   { fill:"#dbeafe", stroke:"#2563eb", text:"#111827", r:24 }
+    };
+
+    const svg = d3.select("#graph");
+    const width = document.getElementById("graph").clientWidth;
+    const height = document.getElementById("graph").clientHeight;
+    svg.attr("viewBox", [-width / 2, -height / 2, width, height]);
+
+    const zoomLayer = svg.append("g");
+
+    svg.call(
+      d3.zoom()
+        .scaleExtent([0.35, 2.5])
+        .on("zoom", (event) => {
+          zoomLayer.attr("transform", event.transform);
+        })
+    );
+
+    const themeFilter = document.getElementById("themeFilter");
+    const uniqueThemes = [...new Set(nodes.map(n => n.theme))].filter(t => t !== "Core");
+    uniqueThemes.forEach(theme => {
+      const option = document.createElement("option");
+      option.value = theme;
+      option.textContent = theme;
+      themeFilter.appendChild(option);
+    });
+
+    let currentSelected = nodes[0];
+
+    function getConnectedNodes(nodeId) {
+      const connectedIds = new Set([nodeId]);
+      links.forEach(l => {
+        if (l.source === nodeId) connectedIds.add(l.target);
+        if (l.target === nodeId) connectedIds.add(l.source);
+      });
+      return nodes.filter(n => connectedIds.has(n.id) && n.id !== nodeId);
+    }
+
+    function renderDetails(node) {
+      currentSelected = node;
+      const related = getConnectedNodes(node.id);
+      const details = document.getElementById("details");
+
+      details.innerHTML = `
+        <div class="meta">${node.type}</div>
+        <div class="node-title">${node.label.replace(/\n/g, " ")}</div>
+
+        <div class="section">
+          <div class="meta">Theme</div>
+          <span class="badge theme-badge">${node.theme}</span>
+        </div>
+
+        <div class="section">
+          <div class="meta">Keywords</div>
+          ${node.keywords.map(k => `<span class="badge">${k}</span>`).join("")}
+        </div>
+
+        <div class="section">
+          <div class="meta">Summary</div>
+          <p>${node.summary}</p>
+        </div>
+
+        ${node.detail ? `
+          <div class="section">
+            <div class="meta">Notes</div>
+            <p>${node.detail}</p>
+          </div>
+        ` : ""}
+
+        ${node.link ? `
+          <div class="section">
+            <a class="open-link" href="${node.link}" target="_blank" rel="noopener noreferrer">Open source</a>
+          </div>
+        ` : ""}
+
+        <div class="hint">
+          Tip: single click selects a node. Double click opens the source directly.
+        </div>
+
+        <div class="section">
+          <div class="meta">Connected nodes</div>
+          <div class="connected-list">
+            ${related.map(r => `<button class="connected-btn" data-id="${r.id}">${r.label.replace(/\n/g, " ")}</button>`).join("")}
+          </div>
+        </div>
+      `;
+
+      details.querySelectorAll(".connected-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const nodeId = btn.getAttribute("data-id");
+          const targetNode = nodes.find(n => n.id === nodeId);
+          if (targetNode) renderDetails(targetNode);
+        });
+      });
+    }
+
+    function drawGraph() {
+      zoomLayer.selectAll("*").remove();
+
+      const search = document.getElementById("search").value.trim().toLowerCase();
+      const typeValue = document.getElementById("typeFilter").value;
+      const themeValue = document.getElementById("themeFilter").value;
+
+      const visibleNodeIds = new Set(
+        nodes
+          .filter(n => {
+            const typeMatch = typeValue === "all" || n.type === typeValue;
+            const themeMatch = themeValue === "all" || n.theme === themeValue;
+            const searchMatch =
+              !search ||
+              n.label.toLowerCase().includes(search) ||
+              n.summary.toLowerCase().includes(search) ||
+              n.keywords.some(k => k.toLowerCase().includes(search));
+            return typeMatch && themeMatch && searchMatch;
+          })
+          .map(n => n.id)
+      );
+
+      const filteredNodes = nodes.filter(n => n.id === "core" || n.type === "theme" || visibleNodeIds.has(n.id));
+      const filteredNodeIdSet = new Set(filteredNodes.map(n => n.id));
+      const filteredLinks = links.filter(l => filteredNodeIdSet.has(l.source) && filteredNodeIdSet.has(l.target));
+
+      const simulation = d3.forceSimulation(filteredNodes)
+        .force("link", d3.forceLink(filteredLinks).id(d => d.id).distance(l => {
+          if (l.relation === "theme") return 170;
+          if (l.relation === "contains") return 120;
+          return 160;
+        }).strength(l => l.relation === "theme" ? 0.9 : 0.55))
+        .force("charge", d3.forceManyBody().strength(-320))
+        .force("center", d3.forceCenter(0, 0))
+        .force("x", d3.forceX(d => d.x || 0).strength(0.12))
+        .force("y", d3.forceY(d => d.y || 0).strength(0.12))
+        .force("collide", d3.forceCollide(d => nodeStyles[d.type].r + 16));
+
+      const link = zoomLayer.append("g")
+        .selectAll("line")
+        .data(filteredLinks)
+        .join("line")
+        .attr("stroke", d => relationStyles[d.relation].color)
+        .attr("stroke-width", d => d.relation === "supports" ? 2.2 : 1.4)
+        .attr("stroke-dasharray", d => relationStyles[d.relation].dash)
+        .attr("opacity", 0.9);
+
+      const node = zoomLayer.append("g")
+        .selectAll("g")
+        .data(filteredNodes)
+        .join("g")
+        .style("cursor", "pointer")
+        .call(
+          d3.drag()
+            .on("start", (event, d) => {
+              if (!event.active) simulation.alphaTarget(0.3).restart();
+              d.fx = d.x;
+              d.fy = d.y;
+            })
+            .on("drag", (event, d) => {
+              d.fx = event.x;
+              d.fy = event.y;
+            })
+            .on("end", (event, d) => {
+              if (!event.active) simulation.alphaTarget(0);
+              d.fx = null;
+              d.fy = null;
+            })
+        )
+        .on("click", (event, d) => {
+          renderDetails(d);
+          node.selectAll("circle").attr("stroke-width", 2);
+          d3.select(event.currentTarget).select("circle").attr("stroke-width", 4);
+        })
+        .on("dblclick", (event, d) => {
+          event.stopPropagation();
+          if (d.link) {
+            window.open(d.link, "_blank");
+          }
+        });
+
+      node.append("circle")
+        .attr("r", d => nodeStyles[d.type].r)
+        .attr("fill", d => nodeStyles[d.type].fill)
+        .attr("stroke", d => nodeStyles[d.type].stroke)
+        .attr("stroke-width", d => d.id === currentSelected.id ? 4 : 2);
+
+      node.append("text")
+        .attr("text-anchor", "middle")
+        .attr("dominant-baseline", "middle")
+        .style("font-size", d => d.type === "core" ? "12px" : d.type === "theme" ? "11px" : "10px")
+        .style("font-weight", 600)
+        .style("fill", d => nodeStyles[d.type].text)
+        .selectAll("tspan")
+        .data(d => d.label.split("\n"))
+        .join("tspan")
+        .attr("x", 0)
+        .attr("dy", (d, i) => i === 0 ? 0 : 13)
+        .text(d => d);
+
+      simulation.on("tick", () => {
+        link
+          .attr("x1", d => d.source.x)
+          .attr("y1", d => d.source.y)
+          .attr("x2", d => d.target.x)
+          .attr("y2", d => d.target.y);
+
+        node.attr("transform", d => `translate(${d.x},${d.y})`);
+      });
+    }
+
+    document.getElementById("search").addEventListener("input", drawGraph);
+    document.getElementById("typeFilter").addEventListener("change", drawGraph);
+    document.getElementById("themeFilter").addEventListener("change", drawGraph);
+
+    renderDetails(nodes[0]);
+    drawGraph();
+  </script>
+</body>
+</html>
